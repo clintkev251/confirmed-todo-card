@@ -7,6 +7,12 @@ A Home Assistant Lovelace card for your To-Do lists with two key improvements ov
 - 🔢 **Due date sorting** — tasks are automatically sorted earliest-first, with no-date tasks at the bottom
 - 🗑️ **Delete with confirmation** — hover a task to reveal a delete button, confirmed via browser prompt
 
+![Confirmed Todo Card](static/todo-card.png)
+
+## Vibe Alert
+
+This card is 100% vibe coded for my own personal use. I spent a long time struggling with the built-in task card's limitations and wanted something that would better meet my needs. Sharing in case others are looking for something similar.
+
 ---
 
 ## Installation
@@ -16,7 +22,7 @@ A Home Assistant Lovelace card for your To-Do lists with two key improvements ov
 1. Open HACS in your Home Assistant instance
 2. Go to **Frontend**
 3. Click the **⋮ menu → Custom repositories**
-4. Add `https://github.com/YOUR_USERNAME/confirmed-todo-card` with category **Lovelace**
+4. Add `https://github.com/clintkev251/confirmed-todo-card` with category **Lovelace**
 5. Search for **Confirmed Todo Card** and install it
 6. Reload your browser
 
