@@ -94,7 +94,7 @@ class ConfirmedTodoCard extends HTMLElement {
     if (this._filters.has('no_due') && !dueStr) return true;
 
     if (dueStr) {
-      const due = new Date(dueStr);
+      const due = new Date(dueStr.length === 10 ? dueStr + 'T00:00:00' : dueStr);
       due.setHours(0, 0, 0, 0);
       if (this._filters.has('overdue')   && due < todayStart)                       return true;
       if (this._filters.has('today')     && due.getTime() === todayStart.getTime()) return true;
@@ -130,7 +130,7 @@ class ConfirmedTodoCard extends HTMLElement {
     if (!dueStr) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const due = new Date(dueStr);
+    const due = new Date(dueStr.length === 10 ? dueStr + 'T00:00:00' : dueStr);
     due.setHours(0, 0, 0, 0);
     const diff = Math.round((due - today) / 86_400_000);
 
