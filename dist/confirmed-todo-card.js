@@ -43,6 +43,10 @@ class ConfirmedTodoCard extends HTMLElement {
       this._applyFilterSelection(this._config.default_filters);
     }
 
+    // If the entity was changed in the card editor after the first load,
+    // re-point the live subscription at the new list.
+    if (this._subInit && this._hass) this._subscribe();
+
     this.render();
   }
 
@@ -58,12 +62,75 @@ class ConfirmedTodoCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (!this._loaded) {
-      this._loaded = true;
-      this._loadItems();
+    // Subscribe once; the subscription pushes fresh items on every change,
+    // from this card or from anywhere else (other devices, automations, upstream).
+    if (!this._subInit) {
+      this._subInit = true;
+      this._subscribe();
     }
   }
 
+  connectedCallback() {
+    // HA can move cards in the DOM (disconnect + reconnect). Re-subscribe if needed.
+    if (this._subInit && !this._unsubPromise && this._hass && this._config) {
+      this._subscribe();
+    }
+  }
+
+  disconnectedCallback() {
+    this._unsubscribe();
+  }
+
+  /** Open a live subscription to the todo list; falls back to a one-time load. */
+  async _subscribe() {
+    if (!this._hass || !this._config) return;
+    this._unsubscribe(); // drop any prior subscription (e.g. entity changed)
+    try {
+      const unsubPromise = this._hass.connection.subscribeMessage(
+        (msg) => this._onItemsUpdate(msg.items),
+        { type: 'todo/item/subscribe', entity_id: this._config.entity },
+      );
+      this._unsubPromise = unsubPromise;
+      await unsubPromise;
+      this._subActive = true;
+      // If we were disconnected while the subscription was being set up, tear it down.
+      if (!this.isConnected) this._unsubscribe();
+    } catch (e) {
+      // Older HA cores (or non-todo entities) may not support the subscription.
+      console.warn('[confirmed-todo-card] todo/item/subscribe unavailable, falling back to one-time load:', e);
+      this._subActive = false;
+      this._unsubPromise = null;
+      if (!this._loaded) {
+        this._loaded = true;
+        this._loadItems();
+      }
+    }
+  }
+
+  _unsubscribe() {
+    const p = this._unsubPromise;
+    this._unsubPromise = null;
+    this._subActive = false;
+    if (p) {
+      Promise.resolve(p)
+        .then((unsub) => { try { unsub && unsub(); } catch (_) {} })
+        .catch(() => {});
+    }
+  }
+
+  /** Push handler: refresh items while preserving any in-progress confirmation. */
+  _onItemsUpdate(items) {
+    this._items = items || [];
+    // Drop pending confirmations for items that vanished or are already completed,
+    // but keep prompts for items that are still actionable.
+    for (const uid of Object.keys(this._pending)) {
+      const it = this._items.find(i => i.uid === uid);
+      if (!it || it.status === 'completed') delete this._pending[uid];
+    }
+    this.render();
+  }
+
+  /** Fallback one-time fetch, used only when the subscription is unavailable. */
   async _loadItems() {
     if (!this._hass || !this._config) return;
     try {
@@ -152,8 +219,7 @@ class ConfirmedTodoCard extends HTMLElement {
         item: item.uid,
         status: 'needs_action',
       });
-      this._loaded = false;
-      await this._loadItems();
+      if (!this._subActive) { this._loaded = false; await this._loadItems(); }
     } else {
       // Require confirmation before completing
       this._pending[item.uid] = true;
@@ -163,13 +229,13 @@ class ConfirmedTodoCard extends HTMLElement {
 
   async _confirmComplete(uid) {
     delete this._pending[uid];
+    this.render(); // immediately drop the confirm prompt; the push fills in the rest
     await this._hass.callService('todo', 'update_item', {
       entity_id: this._config.entity,
       item: uid,
       status: 'completed',
     });
-    this._loaded = false;
-    await this._loadItems();
+    if (!this._subActive) { this._loaded = false; await this._loadItems(); }
   }
 
   _cancelComplete(uid) {
@@ -182,8 +248,7 @@ class ConfirmedTodoCard extends HTMLElement {
       entity_id: this._config.entity,
       item: uid,
     });
-    this._loaded = false;
-    await this._loadItems();
+    if (!this._subActive) { this._loaded = false; await this._loadItems(); }
   }
 
   // ─── Render ──────────────────────────────────────────────────────────────────
